@@ -28,3 +28,27 @@ export const ruleSchema = z.discriminatedUnion('mode', [
 export const ruleUpdateSchema = z.object({ enabled: z.boolean() });
 
 export const idSchema = z.coerce.number().int().positive();
+
+const optionalId = z.coerce.number().int().positive().optional();
+const optionalDay = z.coerce.number().int().min(1).optional();
+
+export const operationsQuerySchema = z.object({
+  storeId: optionalId,
+  productId: optionalId,
+  type: z.enum(['purchase', 'sale', 'rent', 'expansion', 'withdrawal']).optional(),
+  source: z.enum(['manual', 'auto', 'simulation']).optional(),
+  q: z.string().trim().max(50).optional(),
+  fromDay: optionalDay,
+  toDay: optionalDay,
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(10).max(200).default(50),
+});
+
+export const reportQuerySchema = z.object({
+  fromDay: optionalDay,
+  toDay: optionalDay,
+});
+
+export function searchParams(req: Request) {
+  return Object.fromEntries(new URL(req.url).searchParams);
+}
