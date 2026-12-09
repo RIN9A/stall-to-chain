@@ -9,3 +9,6 @@ export function plural(n: number, [one, few, many]: [string, string, string]) {
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
   return many;
 }
+export const signed = (value: number, format: (v: number) => string = num) => 
+(value > 0 ? '+' : '') + format(value);
+
