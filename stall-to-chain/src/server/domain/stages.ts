@@ -2,12 +2,12 @@ export const STAGE_ORDER = ["stall", "shop", "chain"] as const;
 export type Stage = (typeof STAGE_ORDER)[number];
 
 type StageConfig = {
-  title: string; 
-  maxStock: number;         // лимит склада на один товар
-  customersPerDay: number;  // покупатель в день на одну точку
-  rentPerDay: number;       // аренда одной точки
-  requiredRevenue: number;  // выручка за все время для перехода на этап 
-  upgradeCost: number;      // стоимость перехода
+  title: string;
+  maxStock: number; // лимит склада на один товар
+  customersPerDay: number; // покупатель в день на одну точку
+  rentPerDay: number; // аренда одной точки
+  requiredRevenue: number; // выручка за все время для перехода на этап
+  upgradeCost: number; // стоимость перехода
 };
 
 export const STAGES: Record<Stage, StageConfig> = {
@@ -24,16 +24,16 @@ export const STAGES: Record<Stage, StageConfig> = {
     maxStock: 200,
     customersPerDay: 40,
     rentPerDay: 1_000,
-    requiredRevenue: 30_000,
-    upgradeCost: 15_000,
+    requiredRevenue: 10_000,
+    upgradeCost: 5_000,
   },
   chain: {
     title: "Торговая сеть",
     maxStock: 200,
     customersPerDay: 40,
     rentPerDay: 1_000,
-    requiredRevenue: 150_000,
-    upgradeCost: 50_000,
+    requiredRevenue: 60_000,
+    upgradeCost: 20_000,
   },
 };
 
