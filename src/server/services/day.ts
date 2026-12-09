@@ -11,6 +11,7 @@ import { STAGES } from "@/server/domain/stages";
 import { sellProduct } from "./operations";
 import { updateForecasts } from "./adaptation";
 import { runAutomation } from "./automation";
+import { DomainError } from "../domain/errors";
 
 export type StoreDayReport = {
   storeId: number;
@@ -96,21 +97,37 @@ function runStoreDay(
     lost += stat.demand - stat.sold;
   }
 
-  const report = { storeId, customers: customers.length, ...visits, sold, lost, revenue, rent: stage.rentPerDay };
+  const report = {
+    storeId,
+    customers: customers.length,
+    ...visits,
+    sold,
+    lost,
+    revenue,
+    rent: stage.rentPerDay,
+  };
   repo.insertDayReport(db, { day: state.day, ...report });
   return report;
 }
-
 export function runDay(db: DB, random: Random = Math.random) {
   return db.transaction(() => {
     const state = repo.getState(db);
-    const stores = repo
-      .listStores(db)
-      .map((store) => runStoreDay(db, store.id, state, random));
+    const stores = repo.listStores(db);
+
+    const rent = STAGES[state.stage].rentPerDay * stores.length;
+    if (state.cash < rent) {
+      throw new DomainError(
+        `Не хватает денег на аренду: нужно ${rent} ₽, в кассе ${state.cash} ₽`,
+      );
+    }
+
+    const reports = stores.map((store) =>
+      runStoreDay(db, store.id, state, random),
+    );
     const automation = runAutomation(db);
     updateForecasts(db, state.day);
     repo.incrementDay(db);
-    return { day: state.day, stores, automation };
+    return { day: state.day, stores: reports, automation };
   })();
 }
 
@@ -120,7 +137,20 @@ export function simulateDays(
   random: Random = Math.random,
 ) {
   return db.transaction(() => {
-    const days = Array.from({ length: count }, () => runDay(db, random));
+    const days: ReturnType<typeof runDay>[] = [];
+    let stopReason: string | null = null;
+
+    for (let i = 0; i < count; i++) {
+      try {
+        days.push(runDay(db, random));
+      } catch (e) {
+        if (!(e instanceof DomainError)) throw e;
+        stopReason = e.message;
+        break;
+      }
+    }
+    if (days.length === 0) throw new DomainError(stopReason!);
+
     const reports = days.flatMap((day) => day.stores);
 
     const sum = (key: keyof Omit<StoreDayReport, "storeId">) =>
@@ -139,6 +169,7 @@ export function simulateDays(
           n + day.automation.filter((e) => e.status === "ordered").length,
         0,
       ),
+      stopReason,
       days,
     };
   })();

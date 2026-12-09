@@ -6,6 +6,7 @@ import { START_CASH, STAGES } from "@/server/domain/stages";
 import { runDay, simulateDays } from "./day";
 import { purchaseProduct } from "./operations";
 import { reconcile } from "./reports";
+import { DomainError } from "../domain/errors";
 
 let db: DB;
 
@@ -43,7 +44,7 @@ describe("игровой день", () => {
 
   it("после 10 дней итоги сходятся с операциями", () => {
     for (const productId of [1, 2, 3, 4])
-      purchaseProduct(db, { storeId: 1, productId, qty: 30 });
+      purchaseProduct(db, { storeId: 1, productId, qty: 25 });
     const result = simulateDays(db, 10, seededRandom(3));
 
     expect(result).toMatchObject({ fromDay: 1, toDay: 10 });
@@ -56,5 +57,31 @@ describe("игровой день", () => {
     const b = simulateDays(createDb(":memory:"), 5, seededRandom(42));
 
     expect(a.lost).toBe(b.lost);
+  });
+
+  it("останавливает симуляцию, когда нечем платить аренду", () => {
+    const rent = STAGES.stall.rentPerDay;
+    const affordable = Math.floor(START_CASH / rent);
+
+    const result = simulateDays(db, affordable + 5, seededRandom(1));
+
+    expect(result).toMatchObject({
+      fromDay: 1,
+      toDay: affordable,
+      stopReason: expect.stringMatching(/аренд/),
+    });
+    expect(getState(db)).toMatchObject({
+      day: affordable + 1,
+      cash: START_CASH - affordable * rent,
+    });
+  });
+
+  it("не закрывает день без денег на аренду и ничего не меняет", () => {
+    const affordable = Math.floor(START_CASH / STAGES.stall.rentPerDay);
+    simulateDays(db, affordable, seededRandom(1));
+    const before = getState(db);
+
+    expect(() => runDay(db, seededRandom(2))).toThrow(DomainError);
+    expect(getState(db)).toEqual(before);
   });
 });

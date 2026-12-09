@@ -11,8 +11,9 @@ import { StoreTabs } from "@/components/store-tabs";
 import { WithdrawForm } from "@/components/withdraw-form";
 import { useGame } from "@/lib/hooks";
 import { StoreScene } from "@/components/store-scene";
-import { GameTabs } from '@/components/game-tabs';
-
+import { GameTabs } from "@/components/game-tabs";
+import { STAGES } from "@/server/domain/stages";
+import { isUnlocked } from "@/server/domain/operations";
 
 export default function Home() {
   const { data: game, isPending, error, refetch } = useGame();
@@ -70,7 +71,12 @@ export default function Home() {
         </section>
 
         <aside className="space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto">
-          <DayControls day={game.day} />
+          <DayControls
+            day={game.day}
+            cash={game.cash}
+            rent={game.rentPerDay * game.stores.length}
+            hasAutomation={isUnlocked("shop", game.stage)}
+          />{" "}
           <ActivityFeed />
           <ProgressCard progress={game.progress} cash={game.cash} />
           <WithdrawForm cash={game.cash} />
