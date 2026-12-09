@@ -1,22 +1,60 @@
-"use client";
+'use client';
 
-import { useEffect, useState } from "react";
+import { useState } from 'react';
+import { ActivityFeed } from '@/components/activity';
+import { DayControls } from '@/components/day-controls';
+import { KpiBar } from '@/components/kpi-bar';
+import { ProgressCard } from '@/components/progress-card';
+import { ResetButton } from '@/components/reset-button';
+import { StockPanel } from '@/components/stock-panel';
+import { StoreTabs } from '@/components/store-tabs';
+import { WithdrawForm } from '@/components/withdraw-form';
+import { useGame } from '@/lib/hooks';
 
 export default function Home() {
-  const [status, setStatus] = useState("проверка...");
+  const { data: game, isPending, error, refetch } = useGame();
+  const [storeId, setStoreId] = useState<number | null>(null);
 
-  useEffect(() => {
-    fetch("/api/health")
-      .then((res) => res.json())
-      .then((data) => setStatus(data.status))
-      .catch(() => setStatus("API недоступен"));
-  }, []);
+  if (isPending) {
+    return <p className="grid min-h-screen place-items-center text-stone-500">Открываем ларёк…</p>;
+  }
+
+  if (error) {
+    return (
+      <div className="grid min-h-screen place-items-center">
+        <div className="card space-y-3 text-center">
+          <p>Не удалось загрузить игру: {error.message}</p>
+          <button className="btn bg-stone-800 text-white" onClick={() => refetch()}>Повторить</button>
+        </div>
+      </div>
+    );
+  }
+
+  const store = game.stores.find((s) => s.id === storeId) ?? game.stores[0];
 
   return (
-    <main className="min-h-screen grid place-items-center bg-amber-50">
-      <p className="text-xl">
-        Статус API: <b>{status}</b>
-      </p>
+    <main className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">От ларька до торговой сети</h1>
+        <ResetButton />
+      </div>
+
+      <KpiBar game={game} />
+
+      <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+        <section className="space-y-4">
+          <StoreTabs stores={game.stores} activeId={store.id} onSelect={setStoreId} />
+          {/* Шаг 36: сцена магазина с покупателями */}
+          <StockPanel store={store} maxStock={game.maxStock} />
+        </section>
+
+        <aside className="space-y-4">
+          <DayControls day={game.day} />
+          <ProgressCard progress={game.progress} cash={game.cash} />
+          <WithdrawForm cash={game.cash} />
+          <ActivityFeed />
+        </aside>
+      </div>
     </main>
   );
 }
