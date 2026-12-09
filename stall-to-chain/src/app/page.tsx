@@ -44,15 +44,14 @@ export default function Home() {
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <section className="space-y-4">
           <StoreTabs stores={game.stores} activeId={store.id} onSelect={setStoreId} />
-          {/* Шаг 36: сцена магазина с покупателями */}
           <StockPanel store={store} maxStock={game.maxStock} />
         </section>
 
-        <aside className="space-y-4">
+        <aside className="space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto">
           <DayControls day={game.day} />
+          <ActivityFeed />
           <ProgressCard progress={game.progress} cash={game.cash} />
           <WithdrawForm cash={game.cash} />
-          <ActivityFeed />
         </aside>
       </div>
     </main>

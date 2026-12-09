@@ -46,7 +46,7 @@ export function ActivityFeed() {
   return (
     <section className="card">
       <h2 className="mb-3 font-semibold">Что произошло</h2>
-      <ol className="max-h-80 space-y-2 overflow-y-auto pr-1" aria-live="polite">
+      <ol className="max-h-64 space-y-2 overflow-y-auto pr-1" aria-live="polite">
         {entries.map((entry) => (
           <li key={entry.id} className={`rounded-xl border px-3 py-2 text-sm ${toneClass[entry.tone]}`}>
             {entry.time && <span className="mr-2 text-xs text-stone-400">{entry.time}</span>}

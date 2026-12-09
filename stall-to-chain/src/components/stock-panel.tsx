@@ -37,7 +37,7 @@ function ProductCard({ storeId, item, maxStock }: { storeId: number; item: Stock
       <dl className="grid grid-cols-3 gap-2 text-xs">
         <div><dt className="text-stone-500">Закупка</dt><dd className="font-medium">{rub(item.buyPrice)}</dd></div>
         <div><dt className="text-stone-500">Продажа</dt><dd className="font-medium">{rub(item.sellPrice)}</dd></div>
-        <div><dt className="text-stone-500">Прогноз</dt><dd className="font-medium">{item.forecast.toFixed(1)} шт./день</dd></div>
+        <div><dt className="text-stone-500">Прогноз</dt><dd className="font-medium">{item.forecast.toFixed(1)}/день</dd></div>
       </dl>
 
       <form
@@ -50,14 +50,16 @@ function ProductCard({ storeId, item, maxStock }: { storeId: number; item: Stock
         <input
           type="number"
           min={1}
-          max={maxStock}
           value={qty}
           onChange={(event) => setQty(Number(event.target.value))}
           className="field w-20"
           aria-label={`Количество для закупки: ${item.name}`}
         />
-        <button className="btn flex-1 bg-emerald-600 text-white hover:bg-emerald-700" disabled={purchase.isPending || qty < 1}>
-          {purchase.isPending ? 'Везём…' : `Закупить за ${rub(qty * item.buyPrice)}`}
+         <button
+          className="btn flex-1 whitespace-nowrap bg-emerald-600 text-white hover:bg-emerald-700"
+          disabled={purchase.isPending || qty < 1}
+        >
+          {purchase.isPending ? 'Везём…' : `Закупить · ${rub(qty * item.buyPrice)}`}
         </button>
       </form>
 
@@ -86,7 +88,7 @@ export function StockPanel({ store, maxStock }: { store: StoreView; maxStock: nu
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">Склад: {store.name}</h2>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2">
         {store.stock.map((item) => (
           <ProductCard key={item.productId} storeId={store.id} item={item} maxStock={maxStock} />
         ))}
