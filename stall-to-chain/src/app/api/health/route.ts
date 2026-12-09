@@ -1,3 +1,6 @@
+import { getDb } from "@/server/db/client";
+
 export function GET() {
-  return Response.json({ status: "ok" });
+  const state = getDb().prepare('SELECT day, stage, cash, owner_cash FROM game_state').get();
+  return Response.json({ status: 'ok', state});
 }
