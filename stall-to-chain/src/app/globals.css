@@ -18,3 +18,37 @@ body {
   @apply rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm
     focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200;
 }
+/* Покупатель идёт к прилавку, останавливается и уходит */
+@keyframes customer-visit {
+  0% { left: -8%; opacity: 0; }
+  8% { opacity: 1; }
+  40%, 60% { left: 46%; }
+  92% { opacity: 1; }
+  100% { left: 104%; opacity: 0; }
+}
+
+/* Отметка о покупке появляется у прилавка */
+@keyframes customer-mark {
+  0%, 42% { opacity: 0; transform: translateY(4px); }
+  50%, 100% { opacity: 1; transform: translateY(0); }
+}
+
+.customer {
+  position: absolute;
+  bottom: 0;
+  left: -8%;
+  opacity: 0;
+  animation: customer-visit 3.4s ease-in-out forwards;
+}
+
+.customer-mark {
+  opacity: 0;
+  animation: customer-mark 3.4s ease-in-out forwards;
+  animation-delay: inherit;
+}
+
+/* Если пользователь отключил анимацию в системе */
+@media (prefers-reduced-motion: reduce) {
+  .customer { position: static; opacity: 1; animation: none; }
+  .customer-mark { opacity: 1; animation: none; }
+}

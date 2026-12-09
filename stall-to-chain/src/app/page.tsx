@@ -1,22 +1,27 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { ActivityFeed } from '@/components/activity';
-import { DayControls } from '@/components/day-controls';
-import { KpiBar } from '@/components/kpi-bar';
-import { ProgressCard } from '@/components/progress-card';
-import { ResetButton } from '@/components/reset-button';
-import { StockPanel } from '@/components/stock-panel';
-import { StoreTabs } from '@/components/store-tabs';
-import { WithdrawForm } from '@/components/withdraw-form';
-import { useGame } from '@/lib/hooks';
+import { useState } from "react";
+import { ActivityFeed } from "@/components/activity";
+import { DayControls } from "@/components/day-controls";
+import { KpiBar } from "@/components/kpi-bar";
+import { ProgressCard } from "@/components/progress-card";
+import { ResetButton } from "@/components/reset-button";
+import { StockPanel } from "@/components/stock-panel";
+import { StoreTabs } from "@/components/store-tabs";
+import { WithdrawForm } from "@/components/withdraw-form";
+import { useGame } from "@/lib/hooks";
+import { StoreScene } from "@/components/store-scene";
 
 export default function Home() {
   const { data: game, isPending, error, refetch } = useGame();
   const [storeId, setStoreId] = useState<number | null>(null);
 
   if (isPending) {
-    return <p className="grid min-h-screen place-items-center text-stone-500">Открываем ларёк…</p>;
+    return (
+      <p className="grid min-h-screen place-items-center text-stone-500">
+        Открываем ларёк…
+      </p>
+    );
   }
 
   if (error) {
@@ -24,7 +29,12 @@ export default function Home() {
       <div className="grid min-h-screen place-items-center">
         <div className="card space-y-3 text-center">
           <p>Не удалось загрузить игру: {error.message}</p>
-          <button className="btn bg-stone-800 text-white" onClick={() => refetch()}>Повторить</button>
+          <button
+            className="btn bg-stone-800 text-white"
+            onClick={() => refetch()}
+          >
+            Повторить
+          </button>
         </div>
       </div>
     );
@@ -43,7 +53,16 @@ export default function Home() {
 
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <section className="space-y-4">
-          <StoreTabs stores={game.stores} activeId={store.id} onSelect={setStoreId} />
+          <StoreTabs
+            stores={game.stores}
+            activeId={store.id}
+            onSelect={setStoreId}
+          />
+          <StoreScene
+            store={store}
+            stage={game.stage}
+            maxStock={game.maxStock}
+          />
           <StockPanel store={store} maxStock={game.maxStock} />
         </section>
 
