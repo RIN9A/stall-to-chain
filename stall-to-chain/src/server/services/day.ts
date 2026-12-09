@@ -1,0 +1,95 @@
+import type { DB } from '@/server/db/client';
+import * as repo from '@/server/db/repo';
+import { customersForDay, generateCustomers, serveCustomer } from '@/server/domain/customers';
+import { isUnlocked } from '@/server/domain/operations';
+import type { Random } from '@/server/domain/random';
+import { STAGES } from '@/server/domain/stages';
+import { sellProduct } from './operations';
+
+export type StoreDayReport = {
+  storeId: number;
+  customers: number;
+  sold: number;
+  lost: number;
+  revenue: number;
+  rent: number;
+};
+
+function chargeRent(db: DB, storeId: number, rent: number) {
+  const { day, cash } = repo.getState(db);
+  repo.updateCash(db, -rent);
+  repo.insertOperation(db, {
+    day,
+    type: 'rent',
+    storeId,
+    productId: null,
+    qty: 0,
+    unitPrice: rent,
+    amount: -rent,
+    stockAfter: null,
+    cashAfter: cash - rent,
+    source: 'simulation',
+  });
+}
+
+function runStoreDay(db: DB, storeId: number, state: repo.GameState, random: Random): StoreDayReport {
+  const stage = STAGES[state.stage];
+  chargeRent(db, storeId, stage.rentPerDay);
+
+  const items = repo.listStock(db, storeId).filter((item) => isUnlocked(item.unlockStage, state.stage));
+  const stock = new Map(items.map((item) => [item.productId, item.qty]));
+  const demand = new Map(items.map((item) => [item.productId, { demand: 0, sold: 0 }]));
+  const customers = generateCustomers(items, customersForDay(stage.customersPerDay, random), random);
+
+  let revenue = 0;
+  for (const customer of customers) {
+    const { sold } = serveCustomer(customer.want, stock.get(customer.productId)!);
+    const stat = demand.get(customer.productId)!;
+    stat.demand += customer.want;
+    stat.sold += sold;
+    if (sold === 0) continue;
+
+    const sale = sellProduct(db, { storeId, productId: customer.productId, qty: sold, source: 'simulation' });
+    stock.set(customer.productId, sale.stockAfter);
+    revenue += sale.cashDelta;
+  }
+
+  let sold = 0;
+  let lost = 0;
+  for (const [productId, stat] of demand) {
+    repo.insertDemand(db, { day: state.day, storeId, productId, ...stat });
+    sold += stat.sold;
+    lost += stat.demand - stat.sold;
+  }
+
+  return { storeId, customers: customers.length, sold, lost, revenue, rent: stage.rentPerDay };
+}
+
+export function runDay(db: DB, random: Random = Math.random) {
+  return db.transaction(() => {
+    const state = repo.getState(db);
+    const stores = repo.listStores(db).map((store) => runStoreDay(db, store.id, state, random));
+    repo.incrementDay(db);
+    return { day: state.day, stores };
+  })();
+}
+
+export function simulateDays(db: DB, count: number, random: Random = Math.random) {
+  return db.transaction(() => {
+    const days = Array.from({ length: count }, () => runDay(db, random));
+    const reports = days.flatMap((day) => day.stores);
+
+    const sum = (key: keyof Omit<StoreDayReport, 'storeId'>) => reports.reduce((total, r) => total + r[key], 0);
+
+    return {
+      fromDay: days[0].day,
+      toDay: days[days.length - 1].day,
+      customers: sum('customers'),
+      sold: sum('sold'),
+      lost: sum('lost'),
+      revenue: sum('revenue'),
+      rent: sum('rent'),
+      days,
+    };
+  })();
+}

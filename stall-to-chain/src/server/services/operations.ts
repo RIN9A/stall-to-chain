@@ -2,7 +2,13 @@ import * as repo from "@/server/db/repo";
 import { DB } from "../db/client";
 import { Stage, STAGES } from "../domain/stages";
 import { DomainError } from "../domain/errors";
-import { Change, isUnlocked, purchase, sell, withdraw } from "../domain/operations";
+import {
+  Change,
+  isUnlocked,
+  purchase,
+  sell,
+  withdraw,
+} from "../domain/operations";
 
 export type ProductAction = {
   storeId: number;
@@ -78,8 +84,12 @@ export function sellProduct(db: DB, input: ProductAction) {
   return db.transaction(() => {
     const state = repo.getState(db);
     const item = findItem(db, input.storeId, input.productId, state.stage);
-    const change = sell({ qty: input.qty, sellPrice: item.sellPrice, stock: item.qty });
-    return applyChange(db, state, item, 'sale', item.sellPrice, change, input);
+    const change = sell({
+      qty: input.qty,
+      sellPrice: item.sellPrice,
+      stock: item.qty,
+    });
+    return applyChange(db, state, item, "sale", item.sellPrice, change, input);
   })();
 }
 
@@ -92,7 +102,7 @@ export function withdrawCash(db: DB, amount: number) {
     repo.updateCash(db, change.cashDelta, amount);
     const operationId = repo.insertOperation(db, {
       day: state.day,
-      type: 'withdrawal',
+      type: "withdrawal",
       storeId: null,
       productId: null,
       qty: 0,
@@ -100,7 +110,7 @@ export function withdrawCash(db: DB, amount: number) {
       amount: change.cashDelta,
       stockAfter: null,
       cashAfter,
-      source: 'manual',
+      source: "manual",
     });
 
     return { operationId, cashAfter, ownerCash: state.ownerCash + amount };
