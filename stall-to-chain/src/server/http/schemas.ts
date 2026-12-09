@@ -9,3 +9,7 @@ export const productActionSchema = z.object({
 export const withdrawalSchema = z.object({
   amount: z.int().positive(),
 });
+
+export const daysSchema = z.object({
+  count: z.int().min(1).max(60).default(1),
+});
