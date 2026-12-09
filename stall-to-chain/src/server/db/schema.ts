@@ -94,4 +94,18 @@ CREATE TABLE IF NOT EXISTS forecast_log (
   old_value  REAL    NOT NULL,
   new_value  REAL    NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS day_reports (
+  day        INTEGER NOT NULL,
+  store_id   INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  customers  INTEGER NOT NULL,
+  served     INTEGER NOT NULL, -- купили всё, что хотели
+  partial    INTEGER NOT NULL, -- купили часть
+  left_empty INTEGER NOT NULL, -- ушли без покупки
+  sold       INTEGER NOT NULL,
+  lost       INTEGER NOT NULL,
+  revenue    INTEGER NOT NULL,
+  rent       INTEGER NOT NULL,
+  PRIMARY KEY (day, store_id)
+);
 `;

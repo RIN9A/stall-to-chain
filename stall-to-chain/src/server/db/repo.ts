@@ -440,3 +440,36 @@ export function demandByStore(db: DB, range: DayRange) {
     )
     .all(range);
 }
+
+// ---------- Итоги дня ----------
+
+export type DayReport = {
+  day: number;
+  storeId: number;
+  customers: number;
+  served: number;
+  partial: number;
+  leftEmpty: number;
+  sold: number;
+  lost: number;
+  revenue: number;
+  rent: number;
+};
+
+export function insertDayReport(db: DB, report: DayReport) {
+  db.prepare(
+    `INSERT INTO day_reports (day, store_id, customers, served, partial, left_empty, sold, lost, revenue, rent)
+     VALUES (@day, @storeId, @customers, @served, @partial, @leftEmpty, @sold, @lost, @revenue, @rent)`,
+  ).run(report);
+}
+
+export function lastDayReports(db: DB) {
+  return db
+    .prepare<[], DayReport>(
+      `SELECT day, store_id AS storeId, customers, served, partial, left_empty AS leftEmpty,
+              sold, lost, revenue, rent
+       FROM day_reports
+       WHERE day = (SELECT max(day) FROM day_reports)`,
+    )
+    .all();
+}
