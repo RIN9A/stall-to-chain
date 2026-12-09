@@ -1,5 +1,6 @@
 import type { DB } from "./client";
 import type { Stage } from "@/server/domain/stages";
+import type { RuleInput } from '@/server/domain/automation';
 
 export type GameState = {
   day: number;
@@ -17,6 +18,7 @@ export type StockItem = {
   unlockStage: Stage;
   qty: number;
   popularity: number;
+  forecast: number;
 };
 
 export type OperationType =
@@ -44,8 +46,11 @@ export type NewOperation = {
 const stockSelect = `
   SELECT s.store_id AS storeId, p.id AS productId, p.name,
          p.buy_price AS buyPrice, p.sell_price AS sellPrice,
-         p.popularity, p.unlock_stage AS unlockStage, s.qty
-  FROM stock s JOIN products p ON p.id = s.product_id`;
+         p.popularity, p.unlock_stage AS unlockStage, s.qty,
+         coalesce(f.value, 0) AS forecast
+  FROM stock s
+  JOIN products p ON p.id = s.product_id
+  LEFT JOIN forecasts f ON f.store_id = s.store_id AND f.product_id = s.product_id`;
 
 export function getState(db: DB): GameState {
   return db
@@ -114,7 +119,13 @@ export function insertOperation(db: DB, op: NewOperation): number {
 
 export function insertDemand(
   db: DB,
-  row: { day: number; storeId: number; productId: number; demand: number; sold: number },
+  row: {
+    day: number;
+    storeId: number;
+    productId: number;
+    demand: number;
+    sold: number;
+  },
 ) {
   db.prepare(
     `INSERT INTO demand_log (day, store_id, product_id, demand, sold)
@@ -123,7 +134,7 @@ export function insertDemand(
 }
 
 export function incrementDay(db: DB) {
-  db.prepare('UPDATE game_state SET day = day + 1 WHERE id = 1').run();
+  db.prepare("UPDATE game_state SET day = day + 1 WHERE id = 1").run();
 }
 
 export function sumOperations(db: DB) {
@@ -139,7 +150,16 @@ export function sumOperations(db: DB) {
 // Остаток на складе и остаток, пересчитанный из операций
 export function stockVsOperations(db: DB) {
   return db
-    .prepare<[], { storeId: number; productId: number; name: string; actual: number; expected: number }>(
+    .prepare<
+      [],
+      {
+        storeId: number;
+        productId: number;
+        name: string;
+        actual: number;
+        expected: number;
+      }
+    >(
       `SELECT s.store_id AS storeId, s.product_id AS productId, p.name,
               s.qty AS actual, coalesce(sum(o.qty), 0) AS expected
        FROM stock s
@@ -149,4 +169,137 @@ export function stockVsOperations(db: DB) {
        ORDER BY s.store_id, s.product_id`,
     )
     .all();
+}
+
+// ---------- Автоматизация ----------
+
+export type Rule = {
+  id: number;
+  storeId: number;
+  productId: number;
+  productName: string;
+  threshold: number;
+  mode: 'fixed' | 'forecast';
+  qty: number | null;
+  coverDays: number | null;
+  enabled: boolean;
+};
+
+export type AutomationStatus = 'ordered' | 'no_money' | 'no_space';
+
+export function listRules(db: DB, onlyEnabled = false): Rule[] {
+  const rows = db
+    .prepare<[], Omit<Rule, 'enabled'> & { enabled: number }>(
+      `SELECT r.id, r.store_id AS storeId, r.product_id AS productId, p.name AS productName,
+              r.threshold, r.mode, r.qty, r.cover_days AS coverDays, r.enabled
+       FROM automation_rules r JOIN products p ON p.id = r.product_id
+       ${onlyEnabled ? 'WHERE r.enabled = 1' : ''}
+       ORDER BY r.id`,
+    )
+    .all();
+  return rows.map((row) => ({ ...row, enabled: row.enabled === 1 }));
+}
+
+export function insertRule(db: DB, rule: RuleInput): number {
+  const { lastInsertRowid } = db
+    .prepare(
+      `INSERT INTO automation_rules (store_id, product_id, threshold, mode, qty, cover_days)
+       VALUES (@storeId, @productId, @threshold, @mode, @qty, @coverDays)`,
+    )
+    .run({
+      storeId: rule.storeId,
+      productId: rule.productId,
+      threshold: rule.threshold,
+      mode: rule.mode,
+      qty: rule.mode === 'fixed' ? rule.qty : null,
+      coverDays: rule.mode === 'forecast' ? rule.coverDays : null,
+    });
+  return Number(lastInsertRowid);
+}
+
+export function setRuleEnabled(db: DB, id: number, enabled: boolean) {
+  return db.prepare('UPDATE automation_rules SET enabled = ? WHERE id = ?').run(enabled ? 1 : 0, id).changes;
+}
+
+export function insertAutomationEvent(
+  db: DB,
+  event: { day: number; ruleId: number; status: AutomationStatus; operationId: number | null; message: string },
+) {
+  db.prepare(
+    `INSERT INTO automation_events (day, rule_id, status, operation_id, message)
+     VALUES (@day, @ruleId, @status, @operationId, @message)`,
+  ).run(event);
+}
+
+export function listAutomationEvents(db: DB, limit = 50) {
+  return db
+    .prepare<[number], {
+      id: number; day: number; ruleId: number; storeId: number; productName: string;
+      status: AutomationStatus; operationId: number | null; message: string;
+    }>(
+      `SELECT e.id, e.day, e.rule_id AS ruleId, r.store_id AS storeId, p.name AS productName,
+              e.status, e.operation_id AS operationId, e.message
+       FROM automation_events e
+       JOIN automation_rules r ON r.id = e.rule_id
+       JOIN products p ON p.id = r.product_id
+       ORDER BY e.id DESC LIMIT ?`,
+    )
+    .all(limit);
+}
+
+// ---------- Адаптация ----------
+
+export function listDemandForDay(db: DB, day: number) {
+  return db
+    .prepare<[number], { storeId: number; productId: number; demand: number; forecast: number }>(
+      `SELECT d.store_id AS storeId, d.product_id AS productId, d.demand, f.value AS forecast
+       FROM demand_log d
+       JOIN forecasts f ON f.store_id = d.store_id AND f.product_id = d.product_id
+       WHERE d.day = ?`,
+    )
+    .all(day);
+}
+
+export function setForecast(db: DB, storeId: number, productId: number, value: number) {
+  db.prepare('UPDATE forecasts SET value = ? WHERE store_id = ? AND product_id = ?').run(value, storeId, productId);
+}
+
+export function insertForecastLog(
+  db: DB,
+  row: { day: number; storeId: number; productId: number; demand: number; oldValue: number; newValue: number },
+) {
+  db.prepare(
+    `INSERT INTO forecast_log (day, store_id, product_id, demand, old_value, new_value)
+     VALUES (@day, @storeId, @productId, @demand, @oldValue, @newValue)`,
+  ).run(row);
+}
+
+export function listForecasts(db: DB) {
+  return db
+    .prepare<[], { storeId: number; productId: number; name: string; unlockStage: Stage; value: number }>(
+      `SELECT f.store_id AS storeId, f.product_id AS productId, p.name,
+              p.unlock_stage AS unlockStage, f.value
+       FROM forecasts f JOIN products p ON p.id = f.product_id
+       ORDER BY f.store_id, f.product_id`,
+    )
+    .all();
+}
+
+export function listForecastLog(db: DB, limit = 100) {
+  return db
+    .prepare<[number], {
+      id: number; day: number; storeId: number; productId: number; name: string;
+      demand: number; oldValue: number; newValue: number;
+    }>(
+      `SELECT l.id, l.day, l.store_id AS storeId, l.product_id AS productId, p.name,
+              l.demand, l.old_value AS oldValue, l.new_value AS newValue
+       FROM forecast_log l JOIN products p ON p.id = l.product_id
+       ORDER BY l.id DESC LIMIT ?`,
+    )
+    .all(limit);
+}
+
+export function resetForecasts(db: DB, value: number) {
+  db.prepare('UPDATE forecasts SET value = ?').run(value);
+  db.prepare('DELETE FROM forecast_log').run();
 }

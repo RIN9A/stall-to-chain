@@ -5,6 +5,8 @@ import { isUnlocked } from '@/server/domain/operations';
 import type { Random } from '@/server/domain/random';
 import { STAGES } from '@/server/domain/stages';
 import { sellProduct } from './operations';
+import { updateForecasts } from './adaptation';
+import { runAutomation } from './automation';
 
 export type StoreDayReport = {
   storeId: number;
@@ -69,8 +71,10 @@ export function runDay(db: DB, random: Random = Math.random) {
   return db.transaction(() => {
     const state = repo.getState(db);
     const stores = repo.listStores(db).map((store) => runStoreDay(db, store.id, state, random));
+    const automation = runAutomation(db);
+    updateForecasts(db, state.day);
     repo.incrementDay(db);
-    return { day: state.day, stores };
+    return { day: state.day, stores, automation };
   })();
 }
 
@@ -89,6 +93,7 @@ export function simulateDays(db: DB, count: number, random: Random = Math.random
       lost: sum('lost'),
       revenue: sum('revenue'),
       rent: sum('rent'),
+      autoOrders: days.reduce((n, day) => n + day.automation.filter((e) => e.status === 'ordered').length, 0),
       days,
     };
   })();
