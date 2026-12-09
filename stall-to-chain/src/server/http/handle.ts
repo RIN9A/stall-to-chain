@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { DomainError } from "@/server/domain/errors";
+import { connection } from "next/server";
 
 export async function handle(action: () => unknown): Promise<Response> {
+  await connection();
   try {
     return Response.json(await action());
   } catch (error) {

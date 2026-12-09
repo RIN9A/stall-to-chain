@@ -25,7 +25,7 @@ export function DayControls({ day }: { day: number }) {
         disabled={runDays.isPending}
         onClick={() => runDays.mutate(1)}
       >
-        {runDays.isPending ? 'Идёт день…' : `Закрыть день ${day}`}
+        {runDays.isPending ? 'Идёт день...' : `Закрыть день ${day}`}
       </button>
       <p className="text-xs text-stone-500">
         Списывается аренда, приходят покупатели, срабатывает автоматизация, обновляется прогноз спроса.

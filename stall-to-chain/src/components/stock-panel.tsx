@@ -59,7 +59,7 @@ function ProductCard({ storeId, item, maxStock }: { storeId: number; item: Stock
           className="btn flex-1 whitespace-nowrap bg-emerald-600 text-white hover:bg-emerald-700"
           disabled={purchase.isPending || qty < 1}
         >
-          {purchase.isPending ? 'Везём…' : `Закупить · ${rub(qty * item.buyPrice)}`}
+          {purchase.isPending ? 'Везём...' : `Закупить · ${rub(qty * item.buyPrice)}`}
         </button>
       </form>
 
