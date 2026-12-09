@@ -4,7 +4,7 @@ import { getState } from "../db/repo";
 import { START_CASH } from "../domain/stages";
 import { purchaseProduct, sellProduct, withdrawCash } from "./operations";
 
-const WATER = { storeId: 1, productId: 1 }; // Вода: закупка 30 ₽, продажа 50 ₽
+const WATER = { storeId: 1, productId: 1 }; // Вода: закупка 30 р, продажа 50 р
 
 let db: DB;
 

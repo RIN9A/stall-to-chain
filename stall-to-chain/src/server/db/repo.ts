@@ -1,6 +1,7 @@
 import type { DB } from "./client";
-import type { Stage } from "@/server/domain/stages";
 import type { RuleInput } from '@/server/domain/automation';
+import { FORECAST_START, type Stage } from '@/server/domain/stages';
+
 
 export type GameState = {
   day: number;
@@ -302,4 +303,140 @@ export function listForecastLog(db: DB, limit = 100) {
 export function resetForecasts(db: DB, value: number) {
   db.prepare('UPDATE forecasts SET value = ?').run(value);
   db.prepare('DELETE FROM forecast_log').run();
+}
+
+// ---------- Точки и этапы ----------
+
+export function insertStore(db: DB, name: string, day: number): number {
+  const { lastInsertRowid } = db.prepare('INSERT INTO stores (name, opened_day) VALUES (?, ?)').run(name, day);
+  const storeId = Number(lastInsertRowid);
+  db.prepare('INSERT INTO stock (store_id, product_id) SELECT ?, id FROM products').run(storeId);
+  db.prepare('INSERT INTO forecasts (store_id, product_id, value) SELECT ?, id, ? FROM products').run(storeId, FORECAST_START);
+  return storeId;
+}
+
+export function renameStore(db: DB, id: number, name: string) {
+  db.prepare('UPDATE stores SET name = ? WHERE id = ?').run(name, id);
+}
+
+export function setStage(db: DB, stage: Stage) {
+  db.prepare('UPDATE game_state SET stage = ? WHERE id = 1').run(stage);
+}
+
+export function totalRevenue(db: DB) {
+  return db
+    .prepare<[], { revenue: number }>("SELECT coalesce(sum(amount), 0) AS revenue FROM operations WHERE type = 'sale'")
+    .get()!.revenue;
+}
+
+// ---------- Журнал операций ----------
+
+export type OperationFilters = {
+  storeId?: number;
+  productId?: number;
+  type?: OperationType;
+  source?: OperationSource;
+  q?: string;
+  fromDay?: number;
+  toDay?: number;
+};
+
+export type OperationRow = {
+  id: number;
+  day: number;
+  type: OperationType;
+  storeId: number | null;
+  storeName: string | null;
+  productId: number | null;
+  productName: string | null;
+  qty: number;
+  unitPrice: number;
+  amount: number;
+  stockAfter: number | null;
+  cashAfter: number;
+  source: OperationSource;
+  ruleId: number | null;
+};
+
+// Один WHERE на все фильтры: пустой фильтр (NULL) не ограничивает выборку
+const operationsFrom = `
+  FROM operations o
+  LEFT JOIN products p ON p.id = o.product_id
+  LEFT JOIN stores s ON s.id = o.store_id
+  WHERE (@storeId IS NULL OR o.store_id = @storeId)
+    AND (@productId IS NULL OR o.product_id = @productId)
+    AND (@type IS NULL OR o.type = @type)
+    AND (@source IS NULL OR o.source = @source)
+    AND (@fromDay IS NULL OR o.day >= @fromDay)
+    AND (@toDay IS NULL OR o.day <= @toDay)
+    AND (@q IS NULL
+         OR ru_lower(p.name) LIKE '%' || ru_lower(@q) || '%'
+         OR ru_lower(s.name) LIKE '%' || ru_lower(@q) || '%')`;
+
+export function listOperations(db: DB, filters: OperationFilters, limit: number, offset: number) {
+  // better-sqlite3 требует все именованные параметры: undefined → null
+  const params = {
+    storeId: filters.storeId ?? null,
+    productId: filters.productId ?? null,
+    type: filters.type ?? null,
+    source: filters.source ?? null,
+    fromDay: filters.fromDay ?? null,
+    toDay: filters.toDay ?? null,
+    q: filters.q || null,
+  };
+
+  const items = db
+    .prepare<typeof params & { limit: number; offset: number }, OperationRow>(
+      `SELECT o.id, o.day, o.type, o.store_id AS storeId, s.name AS storeName,
+              o.product_id AS productId, p.name AS productName, o.qty, o.unit_price AS unitPrice,
+              o.amount, o.stock_after AS stockAfter, o.cash_after AS cashAfter, o.source, o.rule_id AS ruleId
+       ${operationsFrom}
+       ORDER BY o.id DESC
+       LIMIT @limit OFFSET @offset`,
+    )
+    .all({ ...params, limit, offset });
+
+  // Итоги по тем же фильтрам: их можно сверить с записями в таблице
+  const summary = db
+    .prepare<typeof params, { total: number; amount: number; qty: number }>(
+      `SELECT count(*) AS total, coalesce(sum(o.amount), 0) AS amount, coalesce(sum(o.qty), 0) AS qty
+       ${operationsFrom}`,
+    )
+    .get(params)!;
+
+  return { items, ...summary };
+}
+
+// ---------- Отчёт за период ----------
+
+export type DayRange = { fromDay: number; toDay: number };
+
+export function sumByStore(db: DB, range: DayRange) {
+  return db
+    .prepare<DayRange, {
+      storeId: number | null; storeName: string | null; revenue: number; purchases: number;
+      rent: number; expansion: number; withdrawn: number; operations: number;
+    }>(
+      `SELECT o.store_id AS storeId, s.name AS storeName,
+              coalesce(sum(CASE WHEN o.type = 'sale' THEN o.amount END), 0) AS revenue,
+              coalesce(-sum(CASE WHEN o.type = 'purchase' THEN o.amount END), 0) AS purchases,
+              coalesce(-sum(CASE WHEN o.type = 'rent' THEN o.amount END), 0) AS rent,
+              coalesce(-sum(CASE WHEN o.type = 'expansion' THEN o.amount END), 0) AS expansion,
+              coalesce(-sum(CASE WHEN o.type = 'withdrawal' THEN o.amount END), 0) AS withdrawn,
+              count(*) AS operations
+       FROM operations o LEFT JOIN stores s ON s.id = o.store_id
+       WHERE o.day BETWEEN @fromDay AND @toDay
+       GROUP BY o.store_id`,
+    )
+    .all(range);
+}
+
+export function demandByStore(db: DB, range: DayRange) {
+  return db
+    .prepare<DayRange, { storeId: number; demand: number; sold: number }>(
+      `SELECT store_id AS storeId, sum(demand) AS demand, sum(sold) AS sold
+       FROM demand_log WHERE day BETWEEN @fromDay AND @toDay
+       GROUP BY store_id`,
+    )
+    .all(range);
 }
